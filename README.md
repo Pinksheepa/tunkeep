@@ -15,7 +15,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 ![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)
 
-<sub>（暂定名，发布前可改） · <a href="README.en.md">English</a></sub>
+<sub> <a href="README.en.md">English</a></sub>
 
 [为什么](#它解决什么问题) · [特性](#特性) · [快速开始](#快速开始) · [工作原理](#工作原理) · [对比](#与现成工具对比) · [平台支持](#平台支持) · [安全说明](#安全说明) · [现状](#现状)
 
