@@ -210,7 +210,7 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - 日志按大小轮转（5 MB × 3）、TOML 配置解析与校验、`tunkeep version`
 - **M4**：英文 README（[README.en.md](README.en.md)）、goreleaser 发布配置（[.goreleaser.yaml](.goreleaser.yaml) + GitHub Actions 发布工作流）
 - **M5**：README 文案审校（中文 humanizer-zh、英文 humanizer）
-- **M6**：生产切换：tunkeep 接管本机 nicepim / v100 / h200 隧道的自启与运行，原 Codex PowerShell watchdog 退役
+- **M6**：生产切换：tunkeep 接管本机多台主机的隧道自启与运行，原 PowerShell watchdog 退役
 
 完整技术规范见 SPEC.md（本地设计文档，不随公开仓库发布）。
 

@@ -205,7 +205,7 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - Size-based log rotation (5 MB × 3), TOML config parsing and validation, `tunkeep version`
 - **M4**: English README ([README.en.md](README.en.md)), goreleaser release config ([.goreleaser.yaml](.goreleaser.yaml) + GitHub Actions release workflow)
 - **M5**: README prose reviewed with humanizer-zh and humanizer
-- **M6**: production cutover: tunkeep now runs the local nicepim / v100 / h200 tunnels (autostart task); the old Codex PowerShell watchdog is retired
+- **M6**: production cutover: tunkeep now runs the local tunnels (autostart task); the old PowerShell watchdog is retired
 
 Full technical specification: SPEC.md (local design doc, not published in this repository).
 
