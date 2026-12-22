@@ -17,15 +17,12 @@
 
 <sub> <a href="README.en.md">English</a></sub>
 
-[为什么](#它解决什么问题) · [特性](#特性) · [快速开始](#快速开始) · [工作原理](#工作原理) · [对比](#与现成工具对比) · [平台支持](#平台支持) · [安全说明](#安全说明) · [现状](#现状)
+[特性](#特性) · [快速开始](#快速开始) · [工作原理](#工作原理) · [对比](#与现成工具对比) · [平台支持](#平台支持) · [安全说明](#安全说明) · [现状](#现状)
 
 </div>
 
 ---
-
-## 它解决什么问题
-
-场景：把一台没有公网入口、也没有 root 的远端主机（实验室 GPU 服务器、共享云 VM）上的某个本地端口，通过 SSH 反向隧道映射回自己本机上的服务（例如本机 Clash 的 `127.0.0.1:9974`）。
+把一台没有公网入口、也没有 root 的远端主机（实验室 GPU 服务器、共享云 VM）上的某个本地端口，通过 SSH 反向隧道映射回自己本机上的服务（例如本机 Clash 的 `127.0.0.1:9974`）。
 
 现成工具各有短板：
 
@@ -199,20 +196,6 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - 自愈动作是保守的：只处理**与登录用户同名**、**无 `@pts/@notty` 后缀**（`ssh -N` 会话特征）、**存活 ≥ `min_age`** 的 sshd 会话，不碰他人会话
 - 转发端口只绑定远端 `127.0.0.1`
 
-## 现状
-
-**M0–M6 已实现**：
-
-- `tunkeep up`（前台 supervisor：单进程、每主机状态机、快速失败指数退避、远端僵死会话自愈清理、硬超时探活 + 连续失败重启隧道）
-- `tunkeep status`（状态表 / `--json`，含 HEAL KILLED / PROBE 列）、`tunkeep logs`（`-n` / `-f`）
-- **`tunkeep install` / `uninstall`**：Windows 当前用户计划任务（登录触发、无管理员）+ VBS 隐藏启动；Linux/macOS 写 `systemd --user` 单元（`--apply` 追加 `@reboot` crontab）
-- **`tunkeep doctor`**：ssh 客户端 / 配置 / 连通性 / 远端端口 / 僵死会话候选 / 本机目标端口 / 自启注册 / 状态目录 8 项体检
-- 日志按大小轮转（5 MB × 3）、TOML 配置解析与校验、`tunkeep version`
-- **M4**：英文 README（[README.en.md](README.en.md)）、goreleaser 发布配置（[.goreleaser.yaml](.goreleaser.yaml) + GitHub Actions 发布工作流）
-- **M5**：README 文案审校（中文 humanizer-zh、英文 humanizer）
-- **M6**：生产切换：tunkeep 接管本机多台主机的隧道自启与运行，原 PowerShell watchdog 退役
-
-完整技术规范见 SPEC.md（本地设计文档，不随公开仓库发布）。
 
 > [!NOTE]
 > 构建：`go build -o tunkeep.exe ./cmd/tunkeep`（Go 1.27+）。
