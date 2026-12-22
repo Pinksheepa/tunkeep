@@ -1,0 +1,19 @@
+# Local design document (not part of the public repo)
+/SPEC.md
+
+# Build outputs
+/tunkeep.exe
+/tunkeep
+/dist/
+*.test
+
+# Local backups, logs and scratch files
+*.bak
+*.bak-*
+*.log
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

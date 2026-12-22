@@ -1,0 +1,217 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
+  <img src="assets/logo-light.svg" alt="tunkeep" width="108" height="108">
+</picture>
+
+# tunkeep
+
+**A Windows-native SSH reverse tunnel supervisor: zero remote install, no admin rights.**
+
+[![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
+[![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
+[![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)](SPEC.md)
+
+<sub><a href="README.md">简体中文</a></sub>
+
+[Why](#why) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Comparison](#comparison) · [Platform support](#platform-support) · [Security](#security) · [Status](#status)
+
+</div>
+
+---
+
+## Why
+
+Scenario: expose a local port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service running on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
+
+Existing tools all have gaps:
+
+| Tool | Gap |
+|---|---|
+| `autossh` | No native Windows build (needs WSL / MSYS2 / Cygwin); wrapping it as a service needs NSSM/winsw on top; **does not clean up stale remote sshd sessions** |
+| `frp` / `rathole` / `chisel` | Feature-complete, but every remote host needs a long-running server process; a shared host without root does not suit that |
+| Hand-rolled `ssh -N -R` + scheduled task | After a network drop, the half-open remote session keeps the forwarded port bound, so every reconnect dies with `remote port forwarding failed`; a watchdog probe process can also hang on Windows |
+
+> **tunkeep does exactly one thing**: it supervises the lifecycle of `ssh -N -R` processes and, after every exit, repairs the stale sshd session that still holds the forwarded port, so a zero-remote-install reverse tunnel runs unattended on Windows too.
+
+## Features
+
+- **Native Windows single binary** (Go): no WSL / Cygwin, drives the system OpenSSH directly
+- **Zero remote install**: reuses the sshd already on the host; installs nothing, needs no root
+- **Multiple hosts and forwards**: one TOML file manages every host (e.g. `10974→9974`, `9975→9975`)
+- **Self-healing**: after the tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
+- **Probing**: periodically checks the remote listening ports (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
+- **No-admin autostart**: Windows scheduled task (current-user logon trigger) + hidden VBS launcher; `systemd --user` / `crontab` snippets for Linux/macOS
+- **Diagnostics**: `doctor` checks the ssh client, connectivity, remote port state, local target ports and autostart registration in one pass
+- Log rotation + `status` table
+
+## Quick start
+
+### 1. Write the config
+
+```toml
+# Windows: %APPDATA%\tunkeep\config.toml
+# Linux:   ~/.config/tunkeep/config.toml
+
+[[hosts]]
+name = "gpu-a"
+target = "my-ssh-alias"                   # a Host alias from ~/.ssh/config, or user@host
+forwards = ["9974:9974", "9975:9975"]     # remotePort:localPort
+
+[[hosts]]
+name = "gpu-b"
+target = "user@host-b"
+forwards = ["9974:9974"]
+```
+
+<details>
+<summary><b>Full example config (with defaults)</b></summary>
+<br/>
+
+```toml
+[defaults]
+[defaults.ssh]
+# config = ""                  # -F path; empty = OpenSSH default (~/.ssh/config)
+# identity = ""                # -i path; empty = default keys
+server_alive_interval_sec = 15
+server_alive_count_max = 3
+connect_timeout_sec = 15
+# extra_args = []
+
+[defaults.heal]
+cleanup_stale_sessions = true
+min_age_sec = 15
+
+[defaults.probe]
+enabled = true
+interval_sec = 600
+timeout_sec = 15
+failures_to_restart = 2
+
+[defaults.retry]
+base_sec = 5
+max_sec = 30
+fast_fail_sec = 10
+
+[[hosts]]
+name = "gpu-a"
+target = "my-ssh-alias"
+forwards = ["9974:9974", "9975:9975"]
+
+[[hosts]]
+name = "gpu-b"
+target = "user@host-b"
+forwards = ["9974:9974"]
+```
+
+</details>
+
+### 2. Run
+
+```powershell
+tunkeep up            # run the supervisor in the foreground (Ctrl+C to stop)
+tunkeep status        # per-host status table
+tunkeep doctor        # health checks
+tunkeep install       # register current-user logon autostart (Windows task, no admin needed)
+tunkeep logs -f       # follow logs
+```
+
+> [!TIP]
+> Run `tunkeep doctor` once before registering autostart: ssh client, connectivity, remote ports, local target ports and autostart state in a single report.
+
+### Command reference
+
+| Command | Purpose | Common flags |
+|---|---|---|
+| `tunkeep up` | Run the supervisor in the foreground | `--host NAME` (repeatable), `--config`, `--state-dir`, `--ssh-bin` |
+| `tunkeep status` | Per-host status table (HEAL KILLED / PROBE columns) | `--json`, `--state-dir` |
+| `tunkeep doctor` | 8 health checks; exit code 4 on FAIL/warn | `--host NAME`, `--config`, `--state-dir`, `--ssh-bin` |
+| `tunkeep install` | Register logon autostart (Windows task + hidden VBS; Linux/macOS `systemd --user` unit) | `--config`, `--state-dir`, `--apply` (Linux/macOS: add `@reboot` crontab) |
+| `tunkeep uninstall` | Remove autostart registration and generated files | `--state-dir` |
+| `tunkeep logs` | Show / follow logs | `--host NAME`, `-n N`, `-f` |
+| `tunkeep version` | Version info | - |
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph remote["Remote host (no root)"]
+        direction TB
+        app["remote app<br/>curl / agent"] --> rport["127.0.0.1:10974<br/>sshd listener"]
+    end
+    subgraph local["Local machine (Windows)"]
+        direction TB
+        sup["tunkeep supervisor"] -.->|spawn / monitor| sshx["ssh.exe -N -R"]
+        sshx --> lport["127.0.0.1:9974<br/>local Clash / service"]
+    end
+    rport <-->|SSH reverse tunnel| sshx
+```
+
+One ssh child process and one state machine per host:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Connecting
+    Connecting --> Up: alive ≥ fast_fail_sec
+    Connecting --> Healing: quick exit / bind failure
+    Up --> Healing: ssh exit / probe failures
+    Healing --> Backoff: stale sessions cleaned (or skipped)
+    Backoff --> Connecting: backoff elapsed
+```
+
+## Comparison
+
+| | autossh | frp / rathole | **tunkeep** |
+|---|:---:|:---:|:---:|
+| Native Windows (no WSL) | ✗ | ✓ | ✓ |
+| Zero remote install, no root | needs remote sshd | ✗ needs a server process | ✓ |
+| Stale remote forward cleanup | ✗ | (not an issue by design) | ✓ |
+| No-admin autostart | needs WSL / NSSM wrapper | needs extra wrapping | ✓ task + VBS |
+| One config for many hosts | hand-written scripts | ✓ | ✓ |
+
+## Platform support
+
+| Platform | `up` / `status` / `doctor` / `logs` | Autostart |
+|---|:---:|---|
+| **Windows 10/11** (primary) | ✓ | `tunkeep install` → current-user logon task + hidden VBS launcher (no admin) |
+| **Linux / macOS** | ✓ | `tunkeep install` writes `~/.config/systemd/user/tunkeep.service`; `--apply` adds a `@reboot` crontab entry |
+
+```bash
+# Linux / macOS autostart
+tunkeep install
+systemctl --user daemon-reload && systemctl --user enable --now tunkeep
+# For boot start without login: loginctl enable-linger $USER
+# Or use cron: tunkeep install --apply
+```
+
+## Security
+
+- Stores no passwords or keys: authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` disables interactive prompts)
+- Self-healing is conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the `ssh -N` session signature), and **older than `min_age`**. It never touches anyone else's sessions.
+- Forwarded ports bind to remote `127.0.0.1` only
+
+## Status
+
+**Milestones M0–M6 implemented:**
+
+- `tunkeep up` (foreground supervisor: single process, per-host state machine, exponential backoff on fast failures, stale remote session cleanup, hard-timeout probing + restart on consecutive failures)
+- `tunkeep status` (status table / `--json` with HEAL KILLED / PROBE columns), `tunkeep logs` (`-n` / `-f`)
+- **`tunkeep install` / `uninstall`**: Windows current-user scheduled task (logon trigger, no admin) + hidden VBS launcher; Linux/macOS `systemd --user` unit (`--apply` adds `@reboot` crontab)
+- **`tunkeep doctor`**: 8 checks: ssh client / config / connectivity / remote ports / stale session candidates / local target ports / autostart registration / state dir
+- Size-based log rotation (5 MB × 3), TOML config parsing and validation, `tunkeep version`
+- **M4**: English README ([README.en.md](README.en.md)), goreleaser release config ([.goreleaser.yaml](.goreleaser.yaml) + GitHub Actions release workflow)
+- **M5**: README prose reviewed with humanizer-zh and humanizer
+- **M6**: production cutover: tunkeep now runs the local nicepim / v100 / h200 tunnels (autostart task); the old Codex PowerShell watchdog is retired
+
+Full technical specification: [SPEC.md](SPEC.md); milestones: SPEC §15.
+
+> [!NOTE]
+> Build: `go build -o tunkeep.exe ./cmd/tunkeep` (Go 1.27+).
+
+## License
+
+[MIT](LICENSE)

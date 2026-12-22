@@ -1,0 +1,38 @@
+# tunkeep example config
+# Windows default path: %APPDATA%\tunkeep\config.toml
+# Linux/macOS default:  ~/.config/tunkeep/config.toml
+# (override with --config or TUNKEEP_CONFIG)
+
+[defaults]
+[defaults.ssh]
+# config = ""                  # -F path; empty = OpenSSH default (~/.ssh/config)
+# identity = ""                # -i path; empty = default keys
+server_alive_interval_sec = 15
+server_alive_count_max = 3
+connect_timeout_sec = 15
+# extra_args = []
+
+[defaults.heal]
+cleanup_stale_sessions = true
+min_age_sec = 15
+
+[defaults.probe]
+enabled = true
+interval_sec = 600
+timeout_sec = 15
+failures_to_restart = 2
+
+[defaults.retry]
+base_sec = 5
+max_sec = 30
+fast_fail_sec = 10
+
+[[hosts]]
+name = "gpu-a"
+target = "my-ssh-alias"            # a Host alias from ~/.ssh/config
+forwards = ["9974:9974", "9975:9975"]
+
+[[hosts]]
+name = "gpu-b"
+target = "user@host-b"             # or user@host
+forwards = ["9974:9974"]
