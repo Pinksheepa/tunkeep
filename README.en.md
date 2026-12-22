@@ -13,7 +13,7 @@
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
-[![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)](SPEC.md)
+![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)
 
 <sub><a href="README.md">简体中文</a></sub>
 
@@ -207,7 +207,7 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - **M5**: README prose reviewed with humanizer-zh and humanizer
 - **M6**: production cutover: tunkeep now runs the local nicepim / v100 / h200 tunnels (autostart task); the old Codex PowerShell watchdog is retired
 
-Full technical specification: [SPEC.md](SPEC.md); milestones: SPEC §15.
+Full technical specification: SPEC.md (local design doc, not published in this repository).
 
 > [!NOTE]
 > Build: `go build -o tunkeep.exe ./cmd/tunkeep` (Go 1.27+).

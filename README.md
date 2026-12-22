@@ -13,7 +13,7 @@
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#平台支持)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
-[![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)](SPEC.md)
+![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)
 
 <sub>（暂定名，发布前可改） · <a href="README.en.md">English</a></sub>
 
@@ -212,7 +212,7 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - **M5**：README 文案审校（中文 humanizer-zh、英文 humanizer）
 - **M6**：生产切换：tunkeep 接管本机 nicepim / v100 / h200 隧道的自启与运行，原 Codex PowerShell watchdog 退役
 
-完整技术规范见 [SPEC.md](SPEC.md)，里程碑见 SPEC §15。
+完整技术规范见 SPEC.md（本地设计文档，不随公开仓库发布）。
 
 > [!NOTE]
 > 构建：`go build -o tunkeep.exe ./cmd/tunkeep`（Go 1.27+）。
