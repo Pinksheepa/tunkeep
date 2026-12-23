@@ -36,3 +36,9 @@ forwards = ["9974:9974", "9975:9975"]
 name = "gpu-b"
 target = "user@host-b"             # or user@host
 forwards = ["9974:9974"]
+
+# Local forward: bind 127.0.0.1:22043 locally and forward to 127.0.0.1:22 on the host.
+[[hosts]]
+name = "relay-a"
+target = "my-ssh-alias"
+local_forwards = ["22043:22"]      # localPort:remotePort

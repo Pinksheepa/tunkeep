@@ -179,3 +179,86 @@ func TestForwardsSpec(t *testing.T) {
 		t.Fatalf("ForwardsSpec = %q", got)
 	}
 }
+
+func TestLocalForwards(t *testing.T) {
+	src := `
+[[hosts]]
+name = "relay"
+target = "relay-host"
+local_forwards = ["22043:22"]
+
+[[hosts]]
+name = "mixed"
+target = "mixed-host"
+forwards = ["10974:9974"]
+local_forwards = ["22054:22"]
+`
+	cfg, err := Parse(src)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	relay := cfg.Hosts[0]
+	if relay.HasReverse() || !relay.HasLocal() {
+		t.Errorf("relay host flags wrong: %+v", relay)
+	}
+	if len(relay.LocalForwards) != 1 || relay.LocalForwards[0] != (LocalForward{Local: 22043, Remote: 22}) {
+		t.Fatalf("local forwards = %+v", relay.LocalForwards)
+	}
+	if got := relay.LocalForwardsSpec(); got != "22043:22" {
+		t.Errorf("LocalForwardsSpec = %q", got)
+	}
+
+	gotArgs := relay.SSHArgs()
+	wantArgs := []string{
+		"-N",
+		"-o", "BatchMode=yes",
+		"-o", "ExitOnForwardFailure=yes",
+		"-o", "ServerAliveInterval=15",
+		"-o", "ServerAliveCountMax=3",
+		"-o", "ConnectTimeout=15",
+		"-L", "127.0.0.1:22043:127.0.0.1:22",
+		"relay-host",
+	}
+	if !reflect.DeepEqual(gotArgs, wantArgs) {
+		t.Fatalf("SSHArgs mismatch\n got: %#v\nwant: %#v", gotArgs, wantArgs)
+	}
+
+	mixed := cfg.Hosts[1]
+	if !mixed.HasReverse() || !mixed.HasLocal() {
+		t.Errorf("mixed host flags wrong: %+v", mixed)
+	}
+	mixedArgs := mixed.SSHArgs()
+	wantTail := []string{
+		"-R", "127.0.0.1:10974:127.0.0.1:9974",
+		"-L", "127.0.0.1:22054:127.0.0.1:22",
+		"mixed-host",
+	}
+	if !reflect.DeepEqual(mixedArgs[len(mixedArgs)-len(wantTail):], wantTail) {
+		t.Fatalf("mixed SSHArgs tail = %#v, want %#v", mixedArgs[len(mixedArgs)-len(wantTail):], wantTail)
+	}
+}
+
+func TestLocalForwardValidation(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"bad local forward", "[[hosts]]\nname=\"a\"\ntarget=\"h\"\nlocal_forwards=[\"abc\"]", "want localPort:remotePort"},
+		{"three parts", "[[hosts]]\nname=\"a\"\ntarget=\"h\"\nlocal_forwards=[\"1:2:3\"]", "want localPort:remotePort"},
+		{"local port zero", "[[hosts]]\nname=\"a\"\ntarget=\"h\"\nlocal_forwards=[\"0:22\"]", "out of range"},
+		{"remote port big", "[[hosts]]\nname=\"a\"\ntarget=\"h\"\nlocal_forwards=[\"22043:70000\"]", "out of range"},
+		{"dup local port", "[[hosts]]\nname=\"a\"\ntarget=\"h\"\nlocal_forwards=[\"22043:22\",\"22043:23\"]", "duplicate local port"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %q does not contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}

@@ -31,7 +31,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `tunkeep - SSH reverse tunnel supervisor
+	fmt.Fprint(os.Stderr, `tunkeep - SSH tunnel supervisor (reverse and local forwards)
 
 Usage:
   tunkeep up         [--host NAME]... [--config PATH] [--state-dir DIR] [--ssh-bin PATH]

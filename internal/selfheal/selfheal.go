@@ -101,7 +101,9 @@ func ParseStaleSessions(psOutput, me string, minAgeSec int) []int {
 // backoff + reconnect either way.
 func Cleanup(ctx context.Context, sshBin string, host config.Host, timeout time.Duration) Result {
 	res := Result{At: time.Now()}
-	if !host.Heal.CleanupStaleSessions {
+	// Local-only hosts have no remote forwarded listeners to release, and
+	// killing bare sshd sessions could take down other tunnels of the same user.
+	if !host.Heal.CleanupStaleSessions || !host.HasReverse() {
 		return res
 	}
 	res.Attempted = true

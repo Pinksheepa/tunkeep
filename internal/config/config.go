@@ -22,6 +22,16 @@ func (f Forward) String() string {
 	return fmt.Sprintf("%d:%d", f.Remote, f.Local)
 }
 
+// LocalForward maps a local port (bound on 127.0.0.1) to a remote port.
+type LocalForward struct {
+	Local  int
+	Remote int
+}
+
+func (f LocalForward) String() string {
+	return fmt.Sprintf("%d:%d", f.Local, f.Remote)
+}
+
 type SSHSettings struct {
 	Config                 string
 	Identity               string
@@ -50,18 +60,34 @@ type RetrySettings struct {
 }
 
 type Host struct {
-	Name     string
-	Target   string
-	Forwards []Forward
-	SSH      SSHSettings
-	Heal     HealSettings
-	Probe    ProbeSettings
+	Name          string
+	Target        string
+	Forwards      []Forward
+	LocalForwards []LocalForward
+	SSH           SSHSettings
+	Heal          HealSettings
+	Probe         ProbeSettings
 }
 
-// ForwardsSpec renders forwards as "remote:local remote:local" for logs.
+// HasReverse reports whether the host has any reverse (-R) forwards.
+func (h Host) HasReverse() bool { return len(h.Forwards) > 0 }
+
+// HasLocal reports whether the host has any local (-L) forwards.
+func (h Host) HasLocal() bool { return len(h.LocalForwards) > 0 }
+
+// ForwardsSpec renders reverse forwards as "remote:local remote:local" for logs.
 func (h Host) ForwardsSpec() string {
 	parts := make([]string, len(h.Forwards))
 	for i, f := range h.Forwards {
+		parts[i] = f.String()
+	}
+	return strings.Join(parts, " ")
+}
+
+// LocalForwardsSpec renders local forwards as "local:remote local:remote" for logs.
+func (h Host) LocalForwardsSpec() string {
+	parts := make([]string, len(h.LocalForwards))
+	for i, f := range h.LocalForwards {
 		parts[i] = f.String()
 	}
 	return strings.Join(parts, " ")
@@ -85,6 +111,9 @@ func (h Host) SSHArgs() []string {
 	)
 	for _, f := range h.Forwards {
 		args = append(args, "-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", f.Remote, f.Local))
+	}
+	for _, f := range h.LocalForwards {
+		args = append(args, "-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", f.Local, f.Remote))
 	}
 	args = append(args, h.SSH.ExtraArgs...)
 	args = append(args, h.Target)
@@ -133,12 +162,13 @@ type rawDefaults struct {
 }
 
 type rawHost struct {
-	Name     string    `toml:"name"`
-	Target   string    `toml:"target"`
-	Forwards []string  `toml:"forwards"`
-	SSH      *rawSSH   `toml:"ssh"`
-	Heal     *rawHeal  `toml:"heal"`
-	Probe    *rawProbe `toml:"probe"`
+	Name          string    `toml:"name"`
+	Target        string    `toml:"target"`
+	Forwards      []string  `toml:"forwards"`
+	LocalForwards []string  `toml:"local_forwards"`
+	SSH           *rawSSH   `toml:"ssh"`
+	Heal          *rawHeal  `toml:"heal"`
+	Probe         *rawProbe `toml:"probe"`
 }
 
 type rawConfig struct {
@@ -266,6 +296,25 @@ func parseForward(s string) (Forward, error) {
 	return Forward{Remote: remote, Local: local}, nil
 }
 
+func parseLocalForward(s string) (LocalForward, error) {
+	parts := strings.Split(strings.TrimSpace(s), ":")
+	if len(parts) != 2 {
+		return LocalForward{}, fmt.Errorf("local forward %q: want localPort:remotePort", s)
+	}
+	local, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil {
+		return LocalForward{}, fmt.Errorf("local forward %q: bad local port", s)
+	}
+	remote, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil {
+		return LocalForward{}, fmt.Errorf("local forward %q: bad remote port", s)
+	}
+	if local < 1 || local > 65535 || remote < 1 || remote > 65535 {
+		return LocalForward{}, fmt.Errorf("local forward %q: port out of range 1-65535", s)
+	}
+	return LocalForward{Local: local, Remote: remote}, nil
+}
+
 // Load reads and validates a config file.
 func Load(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
@@ -321,8 +370,8 @@ func Parse(content string) (*Config, error) {
 			Heal:   resolveHeal(raw.Defaults.Heal, rh.Heal),
 			Probe:  resolveProbe(raw.Defaults.Probe, rh.Probe),
 		}
-		if len(rh.Forwards) == 0 {
-			errs = append(errs, fmt.Sprintf("host %q: at least one forward is required", name))
+		if len(rh.Forwards) == 0 && len(rh.LocalForwards) == 0 {
+			errs = append(errs, fmt.Sprintf("host %q: at least one forward or local_forward is required", name))
 		}
 		remoteSeen := map[int]bool{}
 		for _, fs := range rh.Forwards {
@@ -336,6 +385,19 @@ func Parse(content string) (*Config, error) {
 			}
 			remoteSeen[f.Remote] = true
 			h.Forwards = append(h.Forwards, f)
+		}
+		localSeen := map[int]bool{}
+		for _, ls := range rh.LocalForwards {
+			f, err := parseLocalForward(ls)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("host %q: %v", name, err))
+				continue
+			}
+			if localSeen[f.Local] {
+				errs = append(errs, fmt.Sprintf("host %q: duplicate local port %d", name, f.Local))
+			}
+			localSeen[f.Local] = true
+			h.LocalForwards = append(h.LocalForwards, f)
 		}
 
 		if h.SSH.ServerAliveIntervalSec <= 0 {

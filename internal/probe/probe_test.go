@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"net"
 	"reflect"
 	"testing"
 
@@ -42,5 +43,22 @@ func TestMissingPortsEmptyOutput(t *testing.T) {
 	got := MissingPorts("", fw)
 	if !reflect.DeepEqual(got, []int{10974}) {
 		t.Fatalf("MissingPorts = %v, want [10974]", got)
+	}
+}
+
+func TestMissingLocalPorts(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	fw := []config.LocalForward{{Local: port, Remote: 22}}
+	if got := MissingLocalPorts(fw); len(got) != 0 {
+		_ = ln.Close()
+		t.Fatalf("listening local port reported missing: %v", got)
+	}
+	_ = ln.Close()
+	if got := MissingLocalPorts(fw); !reflect.DeepEqual(got, []int{port}) {
+		t.Fatalf("MissingLocalPorts after close = %v, want [%d]", got, port)
 	}
 }

@@ -8,7 +8,7 @@
 
 # tunkeep
 
-**A Windows-native SSH reverse tunnel supervisor: zero remote install, no admin rights.**
+**A Windows-native SSH tunnel supervisor (reverse and local forwards): zero remote install, no admin rights.**
 
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
@@ -35,15 +35,15 @@ Existing tools all have gaps:
 | `frp` / `rathole` / `chisel` | Feature-complete, but every remote host needs a long-running server process; a shared host without root does not suit that |
 | Hand-rolled `ssh -N -R` + scheduled task | After a network drop, the half-open remote session keeps the forwarded port bound, so every reconnect dies with `remote port forwarding failed`; a watchdog probe process can also hang on Windows |
 
-> **tunkeep does exactly one thing**: it supervises the lifecycle of `ssh -N -R` processes and, after every exit, repairs the stale sshd session that still holds the forwarded port, so a zero-remote-install reverse tunnel runs unattended on Windows too.
+> **tunkeep does exactly one thing**: it supervises the lifecycle of `ssh -N -R` and `ssh -N -L` processes. After a reverse tunnel exits, it repairs the stale sshd session still holding the forwarded port; local forwards are probed by dialing their local listening port. Either way, zero-remote-install tunnels run unattended on Windows too.
 
 ## Features
 
 - **Native Windows single binary** (Go): no WSL / Cygwin, drives the system OpenSSH directly
 - **Zero remote install**: reuses the sshd already on the host; installs nothing, needs no root
-- **Multiple hosts and forwards**: one TOML file manages every host (e.g. `10974→9974`, `9975→9975`)
+- **Multiple hosts and forwards**: one TOML file manages every host, with reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]` maps local `127.0.0.1:22043` to remote `127.0.0.1:22`)
 - **Self-healing**: after the tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
-- **Probing**: periodically checks the remote listening ports (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
+- **Probing**: periodically checks remote listening ports for reverse forwards and dials local ports for local forwards (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
 - **No-admin autostart**: Windows scheduled task (current-user logon trigger) + hidden VBS launcher; `systemd --user` / `crontab` snippets for Linux/macOS
 - **Diagnostics**: `doctor` checks the ssh client, connectivity, remote port state, local target ports and autostart registration in one pass
 - Log rotation + `status` table

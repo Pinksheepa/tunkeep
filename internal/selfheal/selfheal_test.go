@@ -1,8 +1,12 @@
 package selfheal
 
 import (
+	"context"
 	"reflect"
 	"testing"
+	"time"
+
+	"tunkeep/internal/config"
 )
 
 func TestParseEtime(t *testing.T) {
@@ -57,5 +61,16 @@ func TestParseStaleSessionsMinAgeZero(t *testing.T) {
 	ps := " 123 00:01 sshd: alice\n"
 	if got := ParseStaleSessions(ps, "alice", 0); !reflect.DeepEqual(got, []int{123}) {
 		t.Fatalf("expected [123], got %v", got)
+	}
+}
+
+func TestCleanupSkipsLocalOnlyHost(t *testing.T) {
+	h := config.Host{
+		Heal:          config.HealSettings{CleanupStaleSessions: true, MinAgeSec: 15},
+		LocalForwards: []config.LocalForward{{Local: 22043, Remote: 22}},
+	}
+	res := Cleanup(context.Background(), "tunkeep-test-missing-ssh", h, time.Second)
+	if res.Attempted {
+		t.Fatalf("Cleanup attempted for local-only host")
 	}
 }

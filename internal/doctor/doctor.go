@@ -81,23 +81,48 @@ func Run(ctx context.Context, w io.Writer, opts Options) Result {
 		}
 		ok("host %s: ssh connect ok (%s)", h.Name, time.Since(start).Round(time.Millisecond))
 
-		if out, err := client.Run(ctx, timeout, "ss", "-ltn"); err != nil {
-			fail("host %s: remote port check: %v", h.Name, err)
-		} else {
-			var listening []string
-			for _, f := range h.Forwards {
-				if strings.Contains(out, fmt.Sprintf("127.0.0.1:%d ", f.Remote)) {
-					listening = append(listening, fmt.Sprintf("%d", f.Remote))
-				}
-			}
-			if len(listening) == 0 {
-				ok("host %s: remote ports free", h.Name)
+		if h.HasReverse() {
+			if out, err := client.Run(ctx, timeout, "ss", "-ltn"); err != nil {
+				fail("host %s: remote port check: %v", h.Name, err)
 			} else {
-				info("host %s: remote ports listening: %s", h.Name, strings.Join(listening, ", "))
+				var listening []string
+				for _, f := range h.Forwards {
+					if strings.Contains(out, fmt.Sprintf("127.0.0.1:%d ", f.Remote)) {
+						listening = append(listening, fmt.Sprintf("%d", f.Remote))
+					}
+				}
+				if len(listening) == 0 {
+					ok("host %s: remote ports free", h.Name)
+				} else {
+					info("host %s: remote ports listening: %s", h.Name, strings.Join(listening, ", "))
+				}
 			}
 		}
 
-		checkStale(ctx, w, client, h, timeout, info, ok)
+		if h.HasLocal() {
+			var listening, missing []string
+			for _, f := range h.LocalForwards {
+				addr := fmt.Sprintf("127.0.0.1:%d", f.Local)
+				conn, derr := net.DialTimeout("tcp", addr, 700*time.Millisecond)
+				if derr != nil {
+					missing = append(missing, fmt.Sprintf("%d", f.Local))
+					continue
+				}
+				_ = conn.Close()
+				listening = append(listening, fmt.Sprintf("%d", f.Local))
+			}
+			if len(missing) == 0 {
+				ok("host %s: local forward ports listening: %s", h.Name, strings.Join(listening, ", "))
+			} else {
+				warn("host %s: local forward ports not listening: %s", h.Name, strings.Join(missing, ", "))
+			}
+		}
+
+		if h.HasReverse() {
+			checkStale(ctx, w, client, h, timeout, info, ok)
+		} else {
+			skip("host %s: stale candidate scan (local-forward host)", h.Name)
+		}
 	}
 
 	// 6. local target ports

@@ -8,7 +8,7 @@
 
 # tunkeep
 
-**Windows 原生、零远端安装、无需管理员权限的 SSH 反向隧道守护**
+**Windows 原生、零远端安装、无需管理员权限的 SSH 隧道守护（反向 + 本地转发）**
 
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#平台支持)
@@ -32,15 +32,15 @@
 | `frp` / `rathole` / `chisel` | 功能完备，但每台远端都要常驻服务端进程；无 root 的共享机不适合 |
 | 手写 `ssh -N -R` + 计划任务 | 断网后远端半开会话占着转发端口，之后每次重连都 `remote port forwarding failed` 死循环；watchdog 探活进程还会在 Windows 上挂死 |
 
-> tunkeep 只做一件事：**托管 `ssh -N -R` 进程的生命周期**，并在每次退出后自动修复“占着端口的僵死 sshd 会话”，让零远端安装的反向隧道在 Windows 上也能无人值守运行。
+> tunkeep 只做一件事：**托管 `ssh -N -R/-L` 进程的生命周期**。反向转发退出后自动修复“占着端口的僵死 sshd 会话”；本地转发通过拨号本机监听端口探活，让零远端安装的隧道在 Windows 上也能无人值守运行。
 
 ## 特性
 
 - **Windows 原生单二进制**（Go），无 WSL / Cygwin 依赖，直接驱动系统 OpenSSH
 - **零远端安装**：只复用远端已有的 sshd，不装任何东西、不需要 root
-- **多主机 + 多端口转发**：一份 TOML 配置管理所有主机（如 `10974→9974`、`9975→9975`）
+- **多主机 + 多端口转发**：一份 TOML 配置管理所有主机，支持反向转发（如 `10974→9974`）和本地转发（如 `local_forwards = ["22043:22"]` 把本机 `127.0.0.1:22043` 映射到远端 `127.0.0.1:22`）
 - **自愈**：隧道退出后，在远端清理自己用户名下的裸 `sshd: <user>` 僵死转发会话，再重连
-- **探活**：定时检查远端监听端口（硬超时，防 Windows OpenSSH 挂死），连续失败自动重启隧道
+- **探活**：反向转发定时检查远端监听端口，本地转发定时拨号本机监听端口（硬超时，防 Windows OpenSSH 挂死）；连续失败自动重启隧道
 - **无管理员自启**：Windows 计划任务（当前用户登录触发）+ VBS 隐藏启动；Linux/macOS 提供 `systemd --user` / `crontab` 片段
 - **诊断**：`doctor` 一键检查 ssh 客户端、连通性、远端端口状态、本机目标端口、自启注册状态
 - 日志轮转 + `status` 状态表

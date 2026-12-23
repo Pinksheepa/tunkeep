@@ -205,6 +205,9 @@ func (s *supervisor) runHost(ctx context.Context, h config.Host) {
 			hs.SSHPID = 0
 		})
 		l.Eventf(h.Name, "connecting target=%s forwards=%s", h.Target, h.ForwardsSpec())
+		if h.HasLocal() {
+			l.Eventf(h.Name, "local forwards=%s", h.LocalForwardsSpec())
+		}
 
 		cmd := exec.Command(s.opts.SSHBinary, h.SSHArgs()...)
 		cmd.SysProcAttr = procutil.HideWindow()
@@ -279,7 +282,7 @@ func (s *supervisor) runHost(ctx context.Context, h config.Host) {
 			fastFails++
 		}
 
-		healEnabled := h.Heal.CleanupStaleSessions && ctx.Err() == nil
+		healEnabled := h.HasReverse() && h.Heal.CleanupStaleSessions && ctx.Err() == nil
 		nextState := "backoff"
 		if healEnabled {
 			nextState = "healing"
