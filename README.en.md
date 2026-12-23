@@ -25,7 +25,7 @@
 
 ## Why
 
-Scenario: expose a local port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service running on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
+Scenario: you need to map a port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
 
 Existing tools all have gaps:
 
@@ -41,9 +41,9 @@ Existing tools all have gaps:
 
 - **Native Windows single binary** (Go): no WSL / Cygwin, drives the system OpenSSH directly
 - **Zero remote install**: reuses the sshd already on the host; installs nothing, needs no root
-- **Multiple hosts and forwards**: one TOML file manages every host, with reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]` maps local `127.0.0.1:22043` to remote `127.0.0.1:22`)
-- **Self-healing**: after the tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
-- **Probing**: periodically checks remote listening ports for reverse forwards and dials local ports for local forwards (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
+- **Multiple hosts and forwards**: one TOML file manages every host, with reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, which maps local `127.0.0.1:22043` to remote `127.0.0.1:22`)
+- **Self-healing**: after a reverse tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
+- **Probing**: periodically checks the remote listening ports of reverse forwards and dials the local listening ports of local forwards (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
 - **No-admin autostart**: Windows scheduled task (current-user logon trigger) + hidden VBS launcher; `systemd --user` / `crontab` snippets for Linux/macOS
 - **Diagnostics**: `doctor` checks the ssh client, connectivity, remote port state, local target ports and autostart registration in one pass
 - Log rotation + `status` table
@@ -192,7 +192,7 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 
 - Stores no passwords or keys: authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` disables interactive prompts)
 - Self-healing is conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the `ssh -N` session signature), and **older than `min_age`**. It never touches anyone else's sessions.
-- Forwarded ports bind to remote `127.0.0.1` only
+- Forwarded ports bind to `127.0.0.1` only (remote side for reverse forwards, local side for local forwards)
 
 ## Status
 
