@@ -114,15 +114,20 @@ func cmdUp(args []string) int {
 		return 2
 	}
 
+	sd := config.ResolveStateDir(*stateDir)
+	fail := func(code int, err error) int {
+		fmt.Fprintln(os.Stderr, "tunkeep up:", err)
+		appendSupervisorErrLog(sd, err)
+		return code
+	}
+
 	cfg, err := config.Load(config.ResolvePath(*cfgPath))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tunkeep up:", err)
-		return 2
+		return fail(2, err)
 	}
 	bin, err := resolveSSHBinary(*sshBin)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tunkeep up:", err)
-		return 3
+		return fail(3, err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -131,15 +136,29 @@ func cmdUp(args []string) int {
 	err = supervisor.Up(ctx, supervisor.Options{
 		Config:    cfg,
 		SSHBinary: bin,
-		StateDir:  config.ResolveStateDir(*stateDir),
+		StateDir:  sd,
 		Hosts:     hosts,
 		Stdout:    true,
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tunkeep up:", err)
-		return 1
+		return fail(1, err)
 	}
 	return 0
+}
+
+// appendSupervisorErrLog records fatal startup errors that would otherwise be
+// lost when running hidden under the scheduled task (stderr has no console).
+func appendSupervisorErrLog(stateDir string, err error) {
+	dir := filepath.Join(stateDir, "logs")
+	if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+		return
+	}
+	f, fErr := os.OpenFile(filepath.Join(dir, "_supervisor.err.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if fErr != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s tunkeep up: %v\n", time.Now().Format(time.RFC3339), err)
 }
 
 func cmdStatus(args []string) int {

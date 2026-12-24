@@ -7,8 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -31,11 +29,10 @@ type Options struct {
 }
 
 type supervisor struct {
-	opts  Options
-	mu    sync.Mutex
-	file  *status.File
-	logs  map[string]*logx.Logger
-	lockP string
+	opts Options
+	mu   sync.Mutex
+	file *status.File
+	logs map[string]*logx.Logger
 }
 
 func nowStr() string {
@@ -55,12 +52,13 @@ func Up(ctx context.Context, opts Options) error {
 		return err
 	}
 
-	s := &supervisor{opts: opts, logs: map[string]*logx.Logger{}}
-	if err := s.acquireLock(); err != nil {
+	release, err := acquireLockFile(opts.StateDir)
+	if err != nil {
 		return err
 	}
-	defer s.releaseLock()
+	defer release()
 
+	s := &supervisor{opts: opts, logs: map[string]*logx.Logger{}}
 	s.file = &status.File{
 		Version:       status.SchemaVersion,
 		SupervisorPID: os.Getpid(),
@@ -91,23 +89,6 @@ func Up(ctx context.Context, opts Options) error {
 	}
 	wg.Wait()
 	return nil
-}
-
-func (s *supervisor) acquireLock() error {
-	p := filepath.Join(s.opts.StateDir, "supervisor.lock")
-	s.lockP = p
-	if b, err := os.ReadFile(p); err == nil {
-		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 && pid != os.Getpid() && procutil.Alive(pid) {
-			return fmt.Errorf("another supervisor is already running (pid %d, lock %s)", pid, p)
-		}
-	}
-	return os.WriteFile(p, []byte(strconv.Itoa(os.Getpid())), 0o644)
-}
-
-func (s *supervisor) releaseLock() {
-	if s.lockP != "" {
-		_ = os.Remove(s.lockP)
-	}
 }
 
 func (s *supervisor) closeLogs() {

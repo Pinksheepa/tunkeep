@@ -32,8 +32,17 @@ func BuildVBS(exe, configPath, stateDir string) string {
 		cmdline += fmt.Sprintf(` --state-dir "%s"`, stateDir)
 	}
 	escaped := strings.ReplaceAll(cmdline, `"`, `""`)
-	return "Set shell = CreateObject(\"WScript.Shell\")\r\n" +
-		fmt.Sprintf("shell.Run \"%s\", 0, True\r\n", escaped)
+	// Task Scheduler can record a nonzero exit code without restarting the
+	// action. Retry within the launcher and return the final result.
+	return "Option Explicit\r\n" +
+		"Const maxRetries = 3\r\n" +
+		"Dim shell, rc, retry\r\n" +
+		"Set shell = CreateObject(\"WScript.Shell\")\r\n" +
+		"For retry = 0 To maxRetries\r\n" +
+		fmt.Sprintf("    rc = shell.Run(\"%s\", 0, True)\r\n", escaped) +
+		"    If rc = 0 Or retry = maxRetries Then WScript.Quit rc\r\n" +
+		"    WScript.Sleep 60000\r\n" +
+		"Next\r\n"
 }
 
 // BuildTaskXML renders the Task Scheduler definition (SPEC §9.1).

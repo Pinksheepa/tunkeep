@@ -14,9 +14,12 @@ func TestBuildVBS(t *testing.T) {
 	if !strings.Contains(vbs, `CreateObject("WScript.Shell")`) {
 		t.Fatalf("missing shell object: %s", vbs)
 	}
-	want := `shell.Run """C:\Tools\tunkeep.exe"" up --config ""C:\Users\me\AppData\Roaming\tunkeep\config.toml"" --state-dir ""C:\Users\me\AppData\Local\tunkeep""", 0, True`
+	want := `rc = shell.Run("""C:\Tools\tunkeep.exe"" up --config ""C:\Users\me\AppData\Roaming\tunkeep\config.toml"" --state-dir ""C:\Users\me\AppData\Local\tunkeep""", 0, True)`
 	if !strings.Contains(vbs, want) {
 		t.Fatalf("unexpected Run line:\n%s\nwant substring:\n%s", vbs, want)
+	}
+	if !strings.Contains(vbs, "WScript.Quit rc") {
+		t.Fatalf("exit code not propagated:\n%s", vbs)
 	}
 }
 
