@@ -10,14 +10,15 @@
 
 **A Windows-native SSH tunnel supervisor (reverse and local forwards): zero remote install, no admin rights.**
 
+[![Release](https://img.shields.io/github/v/release/Pinksheepa/tunkeep?style=flat-square&label=release)](https://github.com/Pinksheepa/tunkeep/releases)
+[![Release workflow](https://img.shields.io/github/actions/workflow/status/Pinksheepa/tunkeep/release.yml?style=flat-square&label=release%20workflow)](https://github.com/Pinksheepa/tunkeep/actions/workflows/release.yml)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
-![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M6%20done-0f766e?style=flat-square)
 
 <sub><a href="README.md">简体中文</a></sub>
 
-[Why](#why) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Comparison](#comparison) · [Platform support](#platform-support) · [Security](#security) · [Status](#status)
+[Why](#why) · [Features](#features) · [Install](#install) · [Quick start](#quick-start) · [Command reference](#command-reference) · [How it works](#how-it-works) · [Comparison](#comparison) · [Platform support](#platform-support) · [Security](#security)
 
 </div>
 
@@ -25,7 +26,7 @@
 
 ## Why
 
-Scenario: you need to map a port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
+You need to map a port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
 
 Existing tools all have gaps:
 
@@ -44,9 +45,34 @@ Existing tools all have gaps:
 - **Multiple hosts and forwards**: one TOML file manages every host, with reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, which maps local `127.0.0.1:22043` to remote `127.0.0.1:22`)
 - **Self-healing**: after a reverse tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
 - **Probing**: periodically checks the remote listening ports of reverse forwards and dials the local listening ports of local forwards (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
+- **Single instance**: one supervisor per state directory, enforced with an OS file lock that the system releases on exit or reboot
 - **No-admin autostart**: Windows scheduled task (current-user logon trigger) + hidden VBS launcher; `systemd --user` / `crontab` snippets for Linux/macOS
+- **Visible startup failures** (Windows): fatal `tunkeep up` errors under the hidden launcher go to `_supervisor.err.log`, and the VBS launcher retries every 60 seconds, up to 3 times
 - **Diagnostics**: `doctor` checks the ssh client, connectivity, remote port state, local target ports and autostart registration in one pass
-- Log rotation + `status` table
+- **Logs and status**: size-based log rotation (5 MB × 3) and a `tunkeep status` table
+
+## Install
+
+### Prebuilt binaries
+
+Download the archive for your platform from [Releases](https://github.com/Pinksheepa/tunkeep/releases/latest); `checksums.txt` is on the same page:
+
+| Platform | Artifact |
+|---|---|
+| Windows 10/11 (amd64) | `tunkeep_<version>_windows_amd64.zip` |
+| Linux (amd64 / arm64) | `tunkeep_<version>_linux_amd64.zip`, `tunkeep_<version>_linux_arm64.zip` |
+| macOS (amd64 / arm64) | `tunkeep_<version>_darwin_amd64.zip`, `tunkeep_<version>_darwin_arm64.zip` |
+
+Unpack the archive and put `tunkeep` (`tunkeep.exe` on Windows) on your `PATH`, or run it from its full path.
+
+### Build from source
+
+Requires Go 1.27+:
+
+```bash
+go build -o tunkeep.exe ./cmd/tunkeep   # Windows
+go build -o tunkeep ./cmd/tunkeep       # Linux / macOS
+```
 
 ## Quick start
 
@@ -122,7 +148,7 @@ tunkeep logs -f       # follow logs
 > [!TIP]
 > Run `tunkeep doctor` once before registering autostart: ssh client, connectivity, remote ports, local target ports and autostart state in a single report.
 
-### Command reference
+## Command reference
 
 | Command | Purpose | Common flags |
 |---|---|---|
@@ -133,6 +159,9 @@ tunkeep logs -f       # follow logs
 | `tunkeep uninstall` | Remove autostart registration and generated files | `--state-dir` |
 | `tunkeep logs` | Show / follow logs | `--host NAME`, `-n N`, `-f` |
 | `tunkeep version` | Version info | - |
+
+> [!NOTE]
+> On Windows, the VBS launcher retries `tunkeep up` every 60 seconds, up to 3 times, after a non-zero exit. Fatal startup errors under the hidden launcher (bad config, missing ssh, single-instance lock conflict) are written to `logs/_supervisor.err.log` (default location: `%LOCALAPPDATA%\tunkeep`).
 
 ## How it works
 
@@ -193,24 +222,6 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 - Stores no passwords or keys: authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` disables interactive prompts)
 - Self-healing is conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the `ssh -N` session signature), and **older than `min_age`**. It never touches anyone else's sessions.
 - Forwarded ports bind to `127.0.0.1` only (remote side for reverse forwards, local side for local forwards)
-
-## Status
-
-**Milestones M0–M6 implemented:**
-
-- `tunkeep up` (foreground supervisor: single process, per-host state machine, exponential backoff on fast failures, stale remote session cleanup, hard-timeout probing + restart on consecutive failures)
-- `tunkeep status` (status table / `--json` with HEAL KILLED / PROBE columns), `tunkeep logs` (`-n` / `-f`)
-- **`tunkeep install` / `uninstall`**: Windows current-user scheduled task (logon trigger, no admin) + hidden VBS launcher; Linux/macOS `systemd --user` unit (`--apply` adds `@reboot` crontab)
-- **`tunkeep doctor`**: 8 checks: ssh client / config / connectivity / remote ports / stale session candidates / local target ports / autostart registration / state dir
-- Size-based log rotation (5 MB × 3), TOML config parsing and validation, `tunkeep version`
-- **M4**: English README ([README.en.md](README.en.md)), goreleaser release config ([.goreleaser.yaml](.goreleaser.yaml) + GitHub Actions release workflow)
-- **M5**: README prose reviewed with humanizer-zh and humanizer
-- **M6**: production cutover: tunkeep now runs the local tunnels (autostart task); the old PowerShell watchdog is retired
-
-Full technical specification: SPEC.md (local design doc, not published in this repository).
-
-> [!NOTE]
-> Build: `go build -o tunkeep.exe ./cmd/tunkeep` (Go 1.27+).
 
 ## License
 
