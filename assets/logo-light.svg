@@ -1,15 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="tunkeep">
   <defs>
     <linearGradient id="tileLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0" stop-color="#0f172a"/>
       <stop offset="1" stop-color="#1e293b"/>
     </linearGradient>
   </defs>
   <rect x="4" y="4" width="88" height="88" rx="22" fill="url(#tileLight)" stroke="#334155" stroke-width="2"/>
-  <circle cx="22" cy="37" r="4.5" fill="#5eead4"/>
-  <path d="M28 37 H61" stroke="#5eead4" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M61 30.5 L72 37 L61 43.5 Z" fill="#5eead4"/>
-  <circle cx="74" cy="59" r="4.5" fill="#94a3b8"/>
-  <path d="M68 59 H35" stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M35 52.5 L24 59 L35 65.5 Z" fill="#94a3b8"/>
+  <path d="M16 74 H80" stroke="#475569" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M33 74 L48 56 M63 74 L48 56" stroke="#2dd4bf" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+  <path d="M26 74 V48 A22 22 0 0 1 70 48 V74" fill="none" stroke="#5eead4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48" cy="56" r="7" fill="#5eead4" opacity="0.2"/>
+  <circle cx="48" cy="56" r="3.5" fill="#ccfbf1"/>
 </svg>

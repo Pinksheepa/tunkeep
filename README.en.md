@@ -8,7 +8,7 @@
 
 # tunkeep
 
-**A Windows-native SSH tunnel supervisor (reverse and local forwards): zero remote install, no admin rights.**
+**Keeps your SSH tunnels alive: reconnects on drops, nothing to install on the remote, no admin rights. Native Windows, reverse and local forwards.**
 
 [![Release](https://img.shields.io/github/v/release/Pinksheepa/tunkeep?style=flat-square&label=release)](https://github.com/Pinksheepa/tunkeep/releases)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/Pinksheepa/tunkeep/release.yml?style=flat-square&label=release%20workflow)](https://github.com/Pinksheepa/tunkeep/actions/workflows/release.yml)
@@ -26,9 +26,9 @@
 
 ## Why
 
-You need to map a port on a remote host that has no public ingress and no root access (lab GPU server, shared cloud VM) back to a service on your own machine (for example a local Clash proxy on `127.0.0.1:9974`) over an SSH reverse tunnel.
+Picture this: you have a remote machine, maybe a lab GPU server or a shared cloud VM. It has no public ingress and you have no root on it. You want it to reach a service running on your own machine, say a local Clash proxy at `127.0.0.1:9974`. The way to do that is an SSH reverse tunnel that maps your local port onto the remote.
 
-Existing tools all have gaps:
+Opening one tunnel is easy. Keeping it up so it recovers on its own and nobody has to babysit it is the hard part. The existing tools each leave a gap:
 
 | Tool | Gap |
 |---|---|
@@ -36,20 +36,20 @@ Existing tools all have gaps:
 | `frp` / `rathole` / `chisel` | Feature-complete, but every remote host needs a long-running server process; a shared host without root does not suit that |
 | Hand-rolled `ssh -N -R` + scheduled task | After a network drop, the half-open remote session keeps the forwarded port bound, so every reconnect dies with `remote port forwarding failed`; a watchdog probe process can also hang on Windows |
 
-> **tunkeep does exactly one thing**: it supervises the lifecycle of `ssh -N -R` and `ssh -N -L` processes. After a reverse tunnel exits, it repairs the stale sshd session still holding the forwarded port; local forwards are probed by dialing their local listening port. Either way, zero-remote-install tunnels run unattended on Windows too.
+> tunkeep does one simple job: it watches the `ssh -N -R` / `ssh -N -L` processes for you. When a reverse tunnel exits, it first clears the stale sshd session still holding the port on the remote, then reconnects, so you stop hitting `remote port forwarding failed`. For local forwards it dials the local listening port to check the tunnel is still alive. That lets a zero-remote-install tunnel run unattended on Windows too.
 
 ## Features
 
-- **Native Windows single binary** (Go): no WSL / Cygwin, drives the system OpenSSH directly
-- **Zero remote install**: reuses the sshd already on the host; installs nothing, needs no root
-- **Multiple hosts and forwards**: one TOML file manages every host, with reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, which maps local `127.0.0.1:22043` to remote `127.0.0.1:22`)
-- **Self-healing**: after a reverse tunnel exits, kills your own plain `sshd: <user>` stale forwarding sessions on the remote side, then reconnects
-- **Probing**: periodically checks the remote listening ports of reverse forwards and dials the local listening ports of local forwards (hard timeout, guards against Windows OpenSSH hangs); consecutive failures restart the tunnel
-- **Single instance**: one supervisor per state directory, enforced with an OS file lock that the system releases on exit or reboot
-- **No-admin autostart**: Windows scheduled task (current-user logon trigger) + hidden VBS launcher; `systemd --user` / `crontab` snippets for Linux/macOS
-- **Visible startup failures** (Windows): fatal `tunkeep up` errors under the hidden launcher go to `_supervisor.err.log`, and the VBS launcher retries every 60 seconds, up to 3 times
-- **Diagnostics**: `doctor` checks the ssh client, connectivity, remote port state, local target ports and autostart registration in one pass
-- **Logs and status**: size-based log rotation (5 MB × 3) and a `tunkeep status` table
+- **Native Windows single binary**: one Go-compiled exe, no WSL / Cygwin, drives the OpenSSH that ships with the system.
+- **Zero remote install**: uses the sshd already on the host, installs nothing there, needs no root.
+- **Many hosts, many ports**: one TOML file covers every host. Both reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, mapping local `127.0.0.1:22043` to remote `127.0.0.1:22`).
+- **Recovers on its own**: after a reverse tunnel exits, it kills the stale `sshd: <user>` sessions that belong to your own account and still hold the port, then reconnects.
+- **Periodic probing**: reverse forwards check the remote listening ports, local forwards dial the local listening ports. Both use a hard timeout so a hung OpenSSH on Windows cannot stall it. A few consecutive failures restart the tunnel.
+- **Single instance**: only one supervisor per state directory. It uses an OS-level file lock that the system releases on exit or reboot, so no stale lock is left behind.
+- **No-admin autostart**: on Windows, a scheduled task (current-user logon trigger) plus a hidden VBS launcher; on Linux/macOS, `systemd --user` / `crontab` snippets.
+- **Startup failures are visible** (Windows): if `tunkeep up` fails under the hidden launcher, the fatal error goes to `_supervisor.err.log`, and the VBS launcher retries every 60 seconds, up to 3 times.
+- **One-pass checkup**: `doctor` checks the ssh client, connectivity, remote ports, local target ports and autostart registration in one go.
+- **Logs and status**: size-based log rotation (5 MB × 3) and a per-host table from `tunkeep status`.
 
 ## Install
 
@@ -63,7 +63,7 @@ Download the archive for your platform from [Releases](https://github.com/Pinksh
 | Linux (amd64 / arm64) | `tunkeep_<version>_linux_amd64.zip`, `tunkeep_<version>_linux_arm64.zip` |
 | macOS (amd64 / arm64) | `tunkeep_<version>_darwin_amd64.zip`, `tunkeep_<version>_darwin_arm64.zip` |
 
-Unpack the archive and put `tunkeep` (`tunkeep.exe` on Windows) on your `PATH`, or run it from its full path.
+Unpack it and put `tunkeep` (`tunkeep.exe` on Windows) on your `PATH`, or run it by full path.
 
 ### Build from source
 
@@ -146,7 +146,7 @@ tunkeep logs -f       # follow logs
 ```
 
 > [!TIP]
-> Run `tunkeep doctor` once before registering autostart: ssh client, connectivity, remote ports, local target ports and autostart state in a single report.
+> Run `tunkeep doctor` once before registering autostart: ssh client, connectivity, remote ports, local target ports and autostart state, all in one report.
 
 ## Command reference
 
@@ -154,14 +154,14 @@ tunkeep logs -f       # follow logs
 |---|---|---|
 | `tunkeep up` | Run the supervisor in the foreground | `--host NAME` (repeatable), `--config`, `--state-dir`, `--ssh-bin` |
 | `tunkeep status` | Per-host status table (HEAL KILLED / PROBE columns) | `--json`, `--state-dir` |
-| `tunkeep doctor` | 8 health checks; exit code 4 on FAIL/warn | `--host NAME`, `--config`, `--state-dir`, `--ssh-bin` |
+| `tunkeep doctor` | One-pass checkup (ssh / connectivity / ports / autostart); exit code 4 on FAIL/warn | `--host NAME`, `--config`, `--state-dir`, `--ssh-bin` |
 | `tunkeep install` | Register logon autostart (Windows task + hidden VBS; Linux/macOS `systemd --user` unit) | `--config`, `--state-dir`, `--apply` (Linux/macOS: add `@reboot` crontab) |
 | `tunkeep uninstall` | Remove autostart registration and generated files | `--state-dir` |
 | `tunkeep logs` | Show / follow logs | `--host NAME`, `-n N`, `-f` |
 | `tunkeep version` | Version info | - |
 
 > [!NOTE]
-> On Windows, the VBS launcher retries `tunkeep up` every 60 seconds, up to 3 times, after a non-zero exit. Fatal startup errors under the hidden launcher (bad config, missing ssh, single-instance lock conflict) are written to `logs/_supervisor.err.log` (default location: `%LOCALAPPDATA%\tunkeep`).
+> On Windows, after `tunkeep up` exits with an error the VBS launcher retries every 60 seconds, up to 3 times. Fatal startup errors under the hidden launcher (bad config, missing ssh, single-instance lock conflict) are written to `logs/_supervisor.err.log` (default location: `%LOCALAPPDATA%\tunkeep`).
 
 ## How it works
 
@@ -219,9 +219,9 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 
 ## Security
 
-- Stores no passwords or keys: authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` disables interactive prompts)
-- Self-healing is conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the `ssh -N` session signature), and **older than `min_age`**. It never touches anyone else's sessions.
-- Forwarded ports bind to `127.0.0.1` only (remote side for reverse forwards, local side for local forwards)
+- Stores no passwords or keys. Authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` turns off interactive prompts).
+- Self-healing stays conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the signature of an `ssh -N` session), and **older than `min_age`**. It never touches anyone else's sessions.
+- Forwarded ports bind to `127.0.0.1` only (remote side for reverse forwards, local side for local forwards).
 
 ## License
 

@@ -8,7 +8,7 @@
 
 # tunkeep
 
-**Windows 原生、零远端安装、无需管理员权限的 SSH 隧道守护（反向 + 本地转发）**
+**替你盯着 SSH 隧道：断了自动重连，远端不用装东西，也不要管理员权限。Windows 原生，支持反向 + 本地转发。**
 
 [![Release](https://img.shields.io/github/v/release/Pinksheepa/tunkeep?style=flat-square&label=release)](https://github.com/Pinksheepa/tunkeep/releases)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/Pinksheepa/tunkeep/release.yml?style=flat-square&label=release%20workflow)](https://github.com/Pinksheepa/tunkeep/actions/workflows/release.yml)
@@ -26,9 +26,9 @@
 
 ## 为什么
 
-要把一台没有公网入口、也没有 root 的远端主机（实验室 GPU 服务器、共享云 VM）上的某个本地端口，通过 SSH 反向隧道映射回自己本机上的服务（例如本机 Clash 的 `127.0.0.1:9974`）。
+设想这么一个场景：你有一台远程机器，可能是实验室的 GPU 服务器，也可能是一台共享的云主机。它没有公网入口，你也没有 root。你想让它用上你本机跑着的一个服务，比如本机的 Clash 代理（`127.0.0.1:9974`）。办法是开一条 SSH 反向隧道，把本机的端口映射到远端去。
 
-现成工具各有短板：
+开一条隧道不难，难的是让它「断了能自己爬起来、平时不用人管」。现成的工具各有各的缺口：
 
 | 方案 | 短板 |
 |---|---|
@@ -36,20 +36,20 @@
 | `frp` / `rathole` / `chisel` | 功能完备，但每台远端都要常驻服务端进程；无 root 的共享机不适合 |
 | 手写 `ssh -N -R` + 计划任务 | 断网后远端半开会话占着转发端口，之后每次重连都 `remote port forwarding failed` 死循环；watchdog 探活进程还会在 Windows 上挂死 |
 
-> tunkeep 只做一件事：**托管 `ssh -N -R/-L` 进程的生命周期**。反向转发退出后自动修复“占着端口的僵死 sshd 会话”；本地转发则通过拨号本机监听端口探活，让零远端安装的隧道在 Windows 上也能无人值守运行。
+> tunkeep 做的事很单纯：替你盯着 `ssh -N -R` / `ssh -N -L` 这几个进程。反向隧道退出后，它先把远端那个还占着端口的僵死 sshd 会话清掉，再重连，免得一直报 `remote port forwarding failed`；本地转发则靠拨号本机的监听端口来判断隧道还活着。这样零远端安装的隧道，在 Windows 上也能没人值守地跑。
 
 ## 特性
 
-- **Windows 原生单二进制**（Go）：无 WSL / Cygwin 依赖，直接驱动系统 OpenSSH
-- **零远端安装**：只复用远端已有的 sshd，不装任何东西、不需要 root
-- **多主机 + 多端口转发**：一份 TOML 配置管理所有主机，支持反向转发（如 `10974→9974`）和本地转发（如 `local_forwards = ["22043:22"]`，把本机 `127.0.0.1:22043` 映射到远端 `127.0.0.1:22`）
-- **自愈**：反向转发退出后，在远端清理自己用户名下的裸 `sshd: <user>` 僵死转发会话，再重连
-- **探活**：反向转发定时检查远端监听端口，本地转发定时拨号本机监听端口（硬超时，防 Windows OpenSSH 挂死）；连续失败自动重启隧道
-- **单实例保证**：同一 state 目录只允许一个 supervisor 运行；OS 文件锁在进程退出或系统重启后由系统自动释放
-- **无管理员自启**：Windows 计划任务（当前用户登录触发）+ VBS 隐藏启动；Linux/macOS 提供 `systemd --user` / `crontab` 片段
-- **启动失败可查**（Windows）：隐藏启动时 `tunkeep up` 的致命错误写入 `_supervisor.err.log`；VBS 启动器每 60 秒重试一次，最多 3 次
-- **诊断**：`doctor` 一键检查 ssh 客户端、连通性、远端端口状态、本机目标端口、自启注册状态
-- **日志与状态**：按大小轮转日志（5 MB × 3），`tunkeep status` 输出各主机状态表
+- **Windows 原生单二进制**：Go 编译出一个 exe，不依赖 WSL / Cygwin，直接调用系统自带的 OpenSSH。
+- **远端零安装**：只用远端本来就有的 sshd，不往上装任何东西，也不需要 root。
+- **多主机、多端口**：一份 TOML 配置管所有主机。反向转发（如 `10974→9974`）和本地转发（如 `local_forwards = ["22043:22"]`，把本机 `127.0.0.1:22043` 映射到远端 `127.0.0.1:22`）都支持。
+- **断了能自愈**：反向隧道退出后，先清掉远端那些占着端口、属于你自己账号的僵死 `sshd: <user>` 会话，再重连。
+- **定时探活**：反向转发去查远端的监听端口，本地转发直接拨本机的监听端口；都带硬超时，防止 Windows 上的 OpenSSH 卡死。连续几次探不通就重启隧道。
+- **单实例**：同一个 state 目录只让一个 supervisor 跑。用的是操作系统级文件锁，进程退出或机器重启后系统会自动放开，不会留下死锁。
+- **免管理员自启**：Windows 用计划任务（当前用户登录时触发）加一个隐藏的 VBS 启动器；Linux/macOS 给 `systemd --user` / `crontab` 片段。
+- **启动失败看得见**（Windows）：隐藏启动时如果 `tunkeep up` 起不来，致命错误会写进 `_supervisor.err.log`；VBS 启动器每 60 秒重试一次，最多重试 3 次。
+- **一键体检**：`doctor` 一次查完 ssh 客户端、连通性、远端端口、本机目标端口、自启注册这些。
+- **日志和状态**：日志按大小轮转（5 MB × 3），`tunkeep status` 给出每台主机的状态表。
 
 ## 安装
 
@@ -151,7 +151,7 @@ tunkeep logs -f       # 查看日志
 ```
 
 > [!TIP]
-> 注册自启前先跑一次 `tunkeep doctor` 体检：ssh 客户端、连通性、远端端口、本机目标端口、自启状态一次看清。
+> 注册自启前先跑一次 `tunkeep doctor`：ssh 客户端、连通性、远端端口、本机目标端口、自启状态，一次看清。
 
 ## 命令参考
 
@@ -159,14 +159,14 @@ tunkeep logs -f       # 查看日志
 |---|---|---|
 | `tunkeep up` | 前台运行 supervisor | `--host NAME`（可重复）、`--config`、`--state-dir`、`--ssh-bin` |
 | `tunkeep status` | 各主机状态表（含 HEAL KILLED / PROBE 列） | `--json`、`--state-dir` |
-| `tunkeep doctor` | 8 项体检，存在 FAIL/warn 时退出码 4 | `--host NAME`、`--config`、`--state-dir`、`--ssh-bin` |
+| `tunkeep doctor` | 一键体检（ssh / 连通性 / 端口 / 自启等），有 FAIL/warn 时退出码 4 | `--host NAME`、`--config`、`--state-dir`、`--ssh-bin` |
 | `tunkeep install` | 注册登录自启（Windows 计划任务 + VBS 隐藏启动；Linux/macOS 写 `systemd --user` 单元） | `--config`、`--state-dir`、`--apply`（Linux/macOS 追加 `@reboot` crontab） |
 | `tunkeep uninstall` | 删除自启注册与生成文件 | `--state-dir` |
 | `tunkeep logs` | 查看 / 跟踪日志 | `--host NAME`、`-n N`、`-f` |
 | `tunkeep version` | 版本信息 | - |
 
 > [!NOTE]
-> Windows 下 VBS 启动器会在 `tunkeep up` 异常退出后每 60 秒重试一次，最多 3 次；隐藏启动期间的致命错误（配置错误、找不到 ssh、单实例锁冲突等）记录在 `logs/_supervisor.err.log`（默认位于 `%LOCALAPPDATA%\tunkeep`）。
+> Windows 下，`tunkeep up` 异常退出后 VBS 启动器会每 60 秒重试一次，最多重试 3 次。隐藏启动期间的致命错误（配置错、找不到 ssh、单实例锁冲突等）记在 `logs/_supervisor.err.log`（默认在 `%LOCALAPPDATA%\tunkeep`）。
 
 ## 工作原理
 
@@ -184,7 +184,7 @@ flowchart LR
     rport <-->|SSH 反向隧道| sshx
 ```
 
-每个主机一个 ssh 子进程 + 一个状态机：
+每台主机一个 ssh 子进程，配一个状态机：
 
 ```mermaid
 stateDiagram-v2
@@ -224,9 +224,9 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 
 ## 安全说明
 
-- 不保存任何密码/密钥：鉴权完全交给 OpenSSH 和你的 `~/.ssh/config`（`BatchMode=yes` 禁止交互输入）
-- 自愈动作是保守的：只处理**与登录用户同名**、**无 `@pts/@notty` 后缀**（`ssh -N` 会话特征）、**存活 ≥ `min_age`** 的 sshd 会话，不碰他人会话
-- 转发端口只绑定 `127.0.0.1`（反向转发绑定在远端，本地转发绑定在本机）
+- 不存任何密码或密钥。登录认证完全交给 OpenSSH 和你的 `~/.ssh/config`（`BatchMode=yes` 关掉交互式输入）。
+- 自愈下手很克制：只动**和你登录账号同名**、**没有 `@pts/@notty` 后缀**（这正是 `ssh -N` 会话的样子）、**存活时间 ≥ `min_age`** 的 sshd 会话，别人的会话一概不碰。
+- 转发端口只绑 `127.0.0.1`（反向转发绑在远端，本地转发绑在本机）。
 
 ## License
 
