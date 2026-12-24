@@ -1,14 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
-  <img src="assets/logo-light.svg" alt="tunkeep" width="108" height="108">
-</picture>
-
-# tunkeep
-
-**Keeps your SSH tunnels alive: reconnects on drops, nothing to install on the remote, no admin rights. Native Windows, reverse and local forwards.**
+<img src="assets/banner.svg" alt="tunkeep: keep your SSH tunnels alive" width="860">
 
 [![Release](https://img.shields.io/github/v/release/Pinksheepa/tunkeep?style=flat-square&label=release)](https://github.com/Pinksheepa/tunkeep/releases)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/Pinksheepa/tunkeep/release.yml?style=flat-square&label=release%20workflow)](https://github.com/Pinksheepa/tunkeep/actions/workflows/release.yml)
@@ -16,15 +8,30 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 
-<sub><a href="README.md">简体中文</a></sub>
+[![Why](https://img.shields.io/badge/🤔_Why-334155?style=flat)](#why) · [![Features](https://img.shields.io/badge/✨_Features-0d9488?style=flat)](#features) · [![Install](https://img.shields.io/badge/📦_Install-1e40af?style=flat)](#install) · [![Quick start](https://img.shields.io/badge/🚀_Quick_start-16a34a?style=flat)](#quick-start) · [![Commands](https://img.shields.io/badge/⌨️_Commands-7c3aed?style=flat)](#command-reference) · [![How it works](https://img.shields.io/badge/🔍_How_it_works-0891b2?style=flat)](#how-it-works) · [![Comparison](https://img.shields.io/badge/⚖️_Comparison-b45309?style=flat)](#comparison) · [![Platforms](https://img.shields.io/badge/🖥️_Platforms-475569?style=flat)](#platform-support) · [![Security](https://img.shields.io/badge/🔒_Security-b91c1c?style=flat)](#security)
 
-[Why](#why) · [Features](#features) · [Install](#install) · [Quick start](#quick-start) · [Command reference](#command-reference) · [How it works](#how-it-works) · [Comparison](#comparison) · [Platform support](#platform-support) · [Security](#security)
+<sub><a href="README.md">简体中文</a></sub>
 
 </div>
 
+## Contents
+
+1. [Why](#why) · the problem it solves
+2. [Features](#features)
+3. [Install](#install) · prebuilt / source
+4. [Quick start](#quick-start) · config + first run
+5. [Command reference](#command-reference)
+6. [How it works](#how-it-works)
+7. [Comparison](#comparison)
+8. [Platform support](#platform-support)
+9. [Security](#security)
+10. [Star History](#star-history)
+
 ---
 
-## Why
+<a id="why"></a>
+
+## 1. 🤔 Why
 
 Picture this: you have a remote machine, maybe a lab GPU server or a shared cloud VM. It has no public ingress and you have no root on it. You want it to reach a service running on your own machine, say a local Clash proxy at `127.0.0.1:9974`. The way to do that is an SSH reverse tunnel that maps your local port onto the remote.
 
@@ -38,20 +45,24 @@ Opening one tunnel is easy. Keeping it up so it recovers on its own and nobody h
 
 > tunkeep does one simple job: it watches the `ssh -N -R` / `ssh -N -L` processes for you. When a reverse tunnel exits, it first clears the stale sshd session still holding the port on the remote, then reconnects, so you stop hitting `remote port forwarding failed`. For local forwards it dials the local listening port to check the tunnel is still alive. That lets a zero-remote-install tunnel run unattended on Windows too.
 
-## Features
+<a id="features"></a>
 
-- **Native Windows single binary**: one Go-compiled exe, no WSL / Cygwin, drives the OpenSSH that ships with the system.
-- **Zero remote install**: uses the sshd already on the host, installs nothing there, needs no root.
-- **Many hosts, many ports**: one TOML file covers every host. Both reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, mapping local `127.0.0.1:22043` to remote `127.0.0.1:22`).
-- **Recovers on its own**: after a reverse tunnel exits, it kills the stale `sshd: <user>` sessions that belong to your own account and still hold the port, then reconnects.
-- **Periodic probing**: reverse forwards check the remote listening ports, local forwards dial the local listening ports. Both use a hard timeout so a hung OpenSSH on Windows cannot stall it. A few consecutive failures restart the tunnel.
-- **Single instance**: only one supervisor per state directory. It uses an OS-level file lock that the system releases on exit or reboot, so no stale lock is left behind.
-- **No-admin autostart**: on Windows, a scheduled task (current-user logon trigger) plus a hidden VBS launcher; on Linux/macOS, `systemd --user` / `crontab` snippets.
-- **Startup failures are visible** (Windows): if `tunkeep up` fails under the hidden launcher, the fatal error goes to `_supervisor.err.log`, and the VBS launcher retries every 60 seconds, up to 3 times.
-- **One-pass checkup**: `doctor` checks the ssh client, connectivity, remote ports, local target ports and autostart registration in one go.
-- **Logs and status**: size-based log rotation (5 MB × 3) and a per-host table from `tunkeep status`.
+## 2. ✨ Features
 
-## Install
+- 🪟 **Native Windows single binary**: one Go-compiled exe, no WSL / Cygwin, drives the OpenSSH that ships with the system.
+- 🛰️ **Zero remote install**: uses the sshd already on the host, installs nothing there, needs no root.
+- 🗂️ **Many hosts, many ports**: one TOML file covers every host. Both reverse forwards (e.g. `10974→9974`) and local forwards (e.g. `local_forwards = ["22043:22"]`, mapping local `127.0.0.1:22043` to remote `127.0.0.1:22`).
+- 🔄 **Recovers on its own**: after a reverse tunnel exits, it kills the stale `sshd: <user>` sessions that belong to your own account and still hold the port, then reconnects.
+- 📡 **Periodic probing**: reverse forwards check the remote listening ports, local forwards dial the local listening ports. Both use a hard timeout so a hung OpenSSH on Windows cannot stall it. A few consecutive failures restart the tunnel.
+- 🧩 **Single instance**: only one supervisor per state directory. It uses an OS-level file lock that the system releases on exit or reboot, so no stale lock is left behind.
+- ⏰ **No-admin autostart**: on Windows, a scheduled task (current-user logon trigger) plus a hidden VBS launcher; on Linux/macOS, `systemd --user` / `crontab` snippets.
+- 🔦 **Startup failures are visible** (Windows): if `tunkeep up` fails under the hidden launcher, the fatal error goes to `_supervisor.err.log`, and the VBS launcher retries every 60 seconds, up to 3 times.
+- 🩺 **One-pass checkup**: `doctor` checks the ssh client, connectivity, remote ports, local target ports and autostart registration in one go.
+- 📜 **Logs and status**: size-based log rotation (5 MB × 3) and a per-host table from `tunkeep status`.
+
+<a id="install"></a>
+
+## 3. 📦 Install
 
 ### Prebuilt binaries
 
@@ -74,7 +85,9 @@ go build -o tunkeep.exe ./cmd/tunkeep   # Windows
 go build -o tunkeep ./cmd/tunkeep       # Linux / macOS
 ```
 
-## Quick start
+<a id="quick-start"></a>
+
+## 4. 🚀 Quick start
 
 ### 1. Write the config
 
@@ -148,7 +161,9 @@ tunkeep logs -f       # follow logs
 > [!TIP]
 > Run `tunkeep doctor` once before registering autostart: ssh client, connectivity, remote ports, local target ports and autostart state, all in one report.
 
-## Command reference
+<a id="command-reference"></a>
+
+## 5. ⌨️ Command reference
 
 | Command | Purpose | Common flags |
 |---|---|---|
@@ -163,7 +178,9 @@ tunkeep logs -f       # follow logs
 > [!NOTE]
 > On Windows, after `tunkeep up` exits with an error the VBS launcher retries every 60 seconds, up to 3 times. Fatal startup errors under the hidden launcher (bad config, missing ssh, single-instance lock conflict) are written to `logs/_supervisor.err.log` (default location: `%LOCALAPPDATA%\tunkeep`).
 
-## How it works
+<a id="how-it-works"></a>
+
+## 6. 🔍 How it works
 
 ```mermaid
 flowchart LR
@@ -192,7 +209,9 @@ stateDiagram-v2
     Backoff --> Connecting: backoff elapsed
 ```
 
-## Comparison
+<a id="comparison"></a>
+
+## 7. ⚖️ Comparison
 
 | | autossh | frp / rathole | **tunkeep** |
 |---|:---:|:---:|:---:|
@@ -202,7 +221,9 @@ stateDiagram-v2
 | No-admin autostart | needs WSL / NSSM wrapper | needs extra wrapping | ✓ task + VBS |
 | One config for many hosts | hand-written scripts | ✓ | ✓ |
 
-## Platform support
+<a id="platform-support"></a>
+
+## 8. 🖥️ Platform support
 
 | Platform | `up` / `status` / `doctor` / `logs` | Autostart |
 |---|:---:|---|
@@ -217,11 +238,19 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 # Or use cron: tunkeep install --apply
 ```
 
-## Security
+<a id="security"></a>
+
+## 9. 🔒 Security
 
 - Stores no passwords or keys. Authentication is left entirely to OpenSSH and your `~/.ssh/config` (`BatchMode=yes` turns off interactive prompts).
 - Self-healing stays conservative: it only touches sshd sessions **owned by your login user**, **without an `@pts`/`@notty` suffix** (the signature of an `ssh -N` session), and **older than `min_age`**. It never touches anyone else's sessions.
 - Forwarded ports bind to `127.0.0.1` only (remote side for reverse forwards, local side for local forwards).
+
+<a id="star-history"></a>
+
+## 10. 📈 Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Pinksheepa/tunkeep&type=Date)](https://star-history.com/#Pinksheepa/tunkeep&Date)
 
 ## License
 

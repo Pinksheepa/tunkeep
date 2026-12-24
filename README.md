@@ -1,30 +1,37 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
-  <img src="assets/logo-light.svg" alt="tunkeep" width="108" height="108">
-</picture>
-
-# tunkeep
-
-**替你盯着 SSH 隧道：断了自动重连，远端不用装东西，也不要管理员权限。Windows 原生，支持反向 + 本地转发。**
+<img src="assets/banner.svg" alt="tunkeep: keep your SSH tunnels alive" width="860">
 
 [![Release](https://img.shields.io/github/v/release/Pinksheepa/tunkeep?style=flat-square&label=release)](https://github.com/Pinksheepa/tunkeep/releases)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/Pinksheepa/tunkeep/release.yml?style=flat-square&label=release%20workflow)](https://github.com/Pinksheepa/tunkeep/actions/workflows/release.yml)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#平台支持)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-475569?style=flat-square)](#platform-support)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
+
+[![为什么](https://img.shields.io/badge/🤔_为什么-334155?style=flat)](#why) · [![特性](https://img.shields.io/badge/✨_特性-0d9488?style=flat)](#features) · [![安装](https://img.shields.io/badge/📦_安装-1e40af?style=flat)](#install) · [![快速开始](https://img.shields.io/badge/🚀_快速开始-16a34a?style=flat)](#quick-start) · [![命令](https://img.shields.io/badge/⌨️_命令-7c3aed?style=flat)](#command-reference) · [![原理](https://img.shields.io/badge/🔍_原理-0891b2?style=flat)](#how-it-works) · [![对比](https://img.shields.io/badge/⚖️_对比-b45309?style=flat)](#comparison) · [![平台](https://img.shields.io/badge/🖥️_平台-475569?style=flat)](#platform-support) · [![安全](https://img.shields.io/badge/🔒_安全-b91c1c?style=flat)](#security)
 
 <sub><a href="README.en.md">English</a></sub>
 
-[为什么](#为什么) · [特性](#特性) · [安装](#安装) · [快速开始](#快速开始) · [命令参考](#命令参考) · [工作原理](#工作原理) · [对比](#与现成工具对比) · [平台支持](#平台支持) · [安全说明](#安全说明)
-
 </div>
+
+## 目录
+
+1. [为什么](#why) · 它解决什么麻烦
+2. [特性](#features)
+3. [安装](#install) · 预编译 / 源码
+4. [快速开始](#quick-start) · 配置 + 第一次运行
+5. [命令参考](#command-reference)
+6. [工作原理](#how-it-works)
+7. [与现成工具对比](#comparison)
+8. [平台支持](#platform-support)
+9. [安全说明](#security)
+10. [Star History](#star-history)
 
 ---
 
-## 为什么
+<a id="why"></a>
+
+## 1. 🤔 为什么
 
 设想这么一个场景：你有一台远程机器，可能是实验室的 GPU 服务器，也可能是一台共享的云主机。它没有公网入口，你也没有 root。你想让它用上你本机跑着的一个服务，比如本机的 Clash 代理（`127.0.0.1:9974`）。办法是开一条 SSH 反向隧道，把本机的端口映射到远端去。
 
@@ -38,20 +45,24 @@
 
 > tunkeep 做的事很单纯：替你盯着 `ssh -N -R` / `ssh -N -L` 这几个进程。反向隧道退出后，它先把远端那个还占着端口的僵死 sshd 会话清掉，再重连，免得一直报 `remote port forwarding failed`；本地转发则靠拨号本机的监听端口来判断隧道还活着。这样零远端安装的隧道，在 Windows 上也能没人值守地跑。
 
-## 特性
+<a id="features"></a>
 
-- **Windows 原生单二进制**：Go 编译出一个 exe，不依赖 WSL / Cygwin，直接调用系统自带的 OpenSSH。
-- **远端零安装**：只用远端本来就有的 sshd，不往上装任何东西，也不需要 root。
-- **多主机、多端口**：一份 TOML 配置管所有主机。反向转发（如 `10974→9974`）和本地转发（如 `local_forwards = ["22043:22"]`，把本机 `127.0.0.1:22043` 映射到远端 `127.0.0.1:22`）都支持。
-- **断了能自愈**：反向隧道退出后，先清掉远端那些占着端口、属于你自己账号的僵死 `sshd: <user>` 会话，再重连。
-- **定时探活**：反向转发去查远端的监听端口，本地转发直接拨本机的监听端口；都带硬超时，防止 Windows 上的 OpenSSH 卡死。连续几次探不通就重启隧道。
-- **单实例**：同一个 state 目录只让一个 supervisor 跑。用的是操作系统级文件锁，进程退出或机器重启后系统会自动放开，不会留下死锁。
-- **免管理员自启**：Windows 用计划任务（当前用户登录时触发）加一个隐藏的 VBS 启动器；Linux/macOS 给 `systemd --user` / `crontab` 片段。
-- **启动失败看得见**（Windows）：隐藏启动时如果 `tunkeep up` 起不来，致命错误会写进 `_supervisor.err.log`；VBS 启动器每 60 秒重试一次，最多重试 3 次。
-- **一键体检**：`doctor` 一次查完 ssh 客户端、连通性、远端端口、本机目标端口、自启注册这些。
-- **日志和状态**：日志按大小轮转（5 MB × 3），`tunkeep status` 给出每台主机的状态表。
+## 2. ✨ 特性
 
-## 安装
+- 🪟 **Windows 原生单二进制**：Go 编译出一个 exe，不依赖 WSL / Cygwin，直接调用系统自带的 OpenSSH。
+- 🛰️ **远端零安装**：只用远端本来就有的 sshd，不往上装任何东西，也不需要 root。
+- 🗂️ **多主机、多端口**：一份 TOML 配置管所有主机。反向转发（如 `10974→9974`）和本地转发（如 `local_forwards = ["22043:22"]`，把本机 `127.0.0.1:22043` 映射到远端 `127.0.0.1:22`）都支持。
+- 🔄 **断了能自愈**：反向隧道退出后，先清掉远端那些占着端口、属于你自己账号的僵死 `sshd: <user>` 会话，再重连。
+- 📡 **定时探活**：反向转发去查远端的监听端口，本地转发直接拨本机的监听端口；都带硬超时，防止 Windows 上的 OpenSSH 卡死。连续几次探不通就重启隧道。
+- 🧩 **单实例**：同一个 state 目录只让一个 supervisor 跑。用的是操作系统级文件锁，进程退出或机器重启后系统会自动放开，不会留下死锁。
+- ⏰ **免管理员自启**：Windows 用计划任务（当前用户登录时触发）加一个隐藏的 VBS 启动器；Linux/macOS 给 `systemd --user` / `crontab` 片段。
+- 🔦 **启动失败看得见**（Windows）：隐藏启动时如果 `tunkeep up` 起不来，致命错误会写进 `_supervisor.err.log`；VBS 启动器每 60 秒重试一次，最多重试 3 次。
+- 🩺 **一键体检**：`doctor` 一次查完 ssh 客户端、连通性、远端端口、本机目标端口、自启注册这些。
+- 📜 **日志和状态**：日志按大小轮转（5 MB × 3），`tunkeep status` 给出每台主机的状态表。
+
+<a id="install"></a>
+
+## 3. 📦 安装
 
 ### 下载预编译二进制
 
@@ -74,7 +85,9 @@ go build -o tunkeep.exe ./cmd/tunkeep   # Windows
 go build -o tunkeep ./cmd/tunkeep       # Linux / macOS
 ```
 
-## 快速开始
+<a id="quick-start"></a>
+
+## 4. 🚀 快速开始
 
 ### 1. 编写配置
 
@@ -153,7 +166,9 @@ tunkeep logs -f       # 查看日志
 > [!TIP]
 > 注册自启前先跑一次 `tunkeep doctor`：ssh 客户端、连通性、远端端口、本机目标端口、自启状态，一次看清。
 
-## 命令参考
+<a id="command-reference"></a>
+
+## 5. ⌨️ 命令参考
 
 | 命令 | 作用 | 常用参数 |
 |---|---|---|
@@ -168,7 +183,9 @@ tunkeep logs -f       # 查看日志
 > [!NOTE]
 > Windows 下，`tunkeep up` 异常退出后 VBS 启动器会每 60 秒重试一次，最多重试 3 次。隐藏启动期间的致命错误（配置错、找不到 ssh、单实例锁冲突等）记在 `logs/_supervisor.err.log`（默认在 `%LOCALAPPDATA%\tunkeep`）。
 
-## 工作原理
+<a id="how-it-works"></a>
+
+## 6. 🔍 工作原理
 
 ```mermaid
 flowchart LR
@@ -197,7 +214,9 @@ stateDiagram-v2
     Backoff --> Connecting: 退避到期
 ```
 
-## 与现成工具对比
+<a id="comparison"></a>
+
+## 7. ⚖️ 与现成工具对比
 
 | | autossh | frp / rathole | **tunkeep** |
 |---|:---:|:---:|:---:|
@@ -207,7 +226,9 @@ stateDiagram-v2
 | 无管理员自启 | 需 WSL / NSSM 包一层 | 需额外包装 | ✓ 计划任务 + VBS |
 | 多主机一份配置 | 需手写脚本 | ✓ | ✓ |
 
-## 平台支持
+<a id="platform-support"></a>
+
+## 8. 🖥️ 平台支持
 
 | 平台 | `up` / `status` / `doctor` / `logs` | 自启方式 |
 |---|:---:|---|
@@ -222,11 +243,19 @@ systemctl --user daemon-reload && systemctl --user enable --now tunkeep
 # 或改用 cron：tunkeep install --apply
 ```
 
-## 安全说明
+<a id="security"></a>
+
+## 9. 🔒 安全说明
 
 - 不存任何密码或密钥。登录认证完全交给 OpenSSH 和你的 `~/.ssh/config`（`BatchMode=yes` 关掉交互式输入）。
 - 自愈下手很克制：只动**和你登录账号同名**、**没有 `@pts/@notty` 后缀**（这正是 `ssh -N` 会话的样子）、**存活时间 ≥ `min_age`** 的 sshd 会话，别人的会话一概不碰。
 - 转发端口只绑 `127.0.0.1`（反向转发绑在远端，本地转发绑在本机）。
+
+<a id="star-history"></a>
+
+## 10. 📈 Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Pinksheepa/tunkeep&type=Date)](https://star-history.com/#Pinksheepa/tunkeep&Date)
 
 ## License
 
